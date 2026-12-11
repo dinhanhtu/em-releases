@@ -6,7 +6,7 @@ private repository, and nothing here is buildable.
 
 | Asset | Platform |
 |---|---|
-| `em-linux-x64.tar.gz` | Linux x86_64, glibc |
+| `em-linux-x64.tar.gz` | Linux x86_64, glibc >= 2.39 (Ubuntu 24.04+, Debian 13+, Fedora 40+, RHEL 10+) |
 | `em-linux-musl-x64.tar.gz` | Linux x86_64, static (musl) |
 | `em-linux-arm64.tar.gz` | Linux aarch64 (Raspberry Pi, ARM servers) |
 | `em-macos-arm64.tar.gz` | macOS Apple Silicon |
@@ -43,6 +43,13 @@ grep " $ASSET\$" checksums.txt | sha256sum -c -
 tar -xzf "$ASSET"
 install -m 755 em ~/.local/bin/em
 ```
+
+## Availability
+
+A release only contains the assets that were built for it. **v1.0.10 ships
+`em-linux-x64.tar.gz` only**; macOS, Windows and arm64 assets are built by the
+source repository's CI matrix and will appear in later releases. The installers
+stop with an error when the asset for your platform is missing.
 
 ## Notes
 
