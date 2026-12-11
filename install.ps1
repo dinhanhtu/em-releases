@@ -14,6 +14,10 @@
 #   irm "$env:EM_BASE_URL/install.ps1" -Headers @{Authorization="Bearer $env:EM_INSTALL_TOKEN"} | iex
 
 $ErrorActionPreference = "Stop"
+# Windows PowerShell 5.1: the progress bar makes large downloads very slow, and
+# older builds default to TLS protocols GitHub rejects.
+$ProgressPreference = "SilentlyContinue"
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
 $Repo         = "dinhanhtu/em-releases"
 $GitLabHost   = "https://gitlab.vinova.sg"
@@ -91,19 +95,18 @@ try {
 
         # checksums.txt ships with every release; a published hash must match.
         $ckFile = "$Tmp\checksums.txt"
+        $Want = $null
         try {
             Invoke-WebRequest -Uri "https://github.com/$Repo/releases/download/$Version/checksums.txt" -OutFile $ckFile -ErrorAction Stop
             $Want = (Get-Content $ckFile | Where-Object { ($_ -split '\s+')[1] -eq $Asset } | ForEach-Object { ($_ -split '\s+')[0] } | Select-Object -First 1)
-            if ($Want) {
-                $Got = (Get-FileHash -Path "$Tmp\$Asset" -Algorithm SHA256).Hash
-                if ($Got -ne $Want.ToUpper()) {
-                    Write-Error "Checksum mismatch for $Asset"
-                    exit 1
-                }
-                Write-Host "Checksum OK"
-            }
         } catch {
-            Write-Warning "Could not verify checksum: $_"
+            Write-Warning "Could not fetch checksums.txt, skipping verification: $_"
+        }
+        if ($Want) {
+            $Got = (Get-FileHash -Path "$Tmp\$Asset" -Algorithm SHA256).Hash
+            # A mismatch must abort; -ne is case-insensitive for the hex digest.
+            if ($Got -ne $Want) { throw "Checksum mismatch for $Asset" }
+            Write-Host "Checksum OK"
         }
 
         Write-Host "Extracting..."
@@ -119,21 +122,28 @@ try {
 
     # ── PATH ───────────────────────────────────────────────────────────────────
     $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
-    if ($UserPath -notlike "*$InstallDir*") {
+    $OnPath = $UserPath -and (($UserPath -split ';') | Where-Object { $_.TrimEnd('\') -eq $InstallDir.TrimEnd('\') })
+    if (-not $OnPath) {
         Write-Host "Adding $InstallDir to user PATH..."
-        [Environment]::SetEnvironmentVariable("Path", "$UserPath;$InstallDir", "User")
+        $NewPath = if ($UserPath) { "$UserPath;$InstallDir" } else { $InstallDir }
+        [Environment]::SetEnvironmentVariable("Path", $NewPath, "User")
         $env:Path = "$env:Path;$InstallDir"
         Write-Host "Done. New terminals will have em available globally."
     }
 
-    # ── First-run setup (skills + context menu) ────────────────────────────────
-    # Running em with no args triggers automatic full setup.
+    # ── Global registration (skills, agent CLIs, context menu) ─────────────────
+    # Same step as install.sh. Running em with no args would instead start the
+    # dashboard and never return.
     Write-Host ""
-    Write-Host "Running first-time setup (skills, agent CLIs, context menu)..."
+    Write-Host "Running post-install global registration..."
     try {
-        & (Join-Path $InstallDir $Binary)
+        Push-Location $HOME
+        & (Join-Path $InstallDir $Binary) install --force
+        if ($LASTEXITCODE -ne 0) { throw "exit code $LASTEXITCODE" }
     } catch {
-        Write-Warning "First-run setup had warnings (non-fatal): $_"
+        Write-Warning "Post-install registration failed ($_); run: em install --force"
+    } finally {
+        Pop-Location
     }
 
     Write-Host ""
