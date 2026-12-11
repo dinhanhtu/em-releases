@@ -113,7 +113,10 @@ else
     URL="https://github.com/${REPO}/releases/download/${VERSION}/${ASSET}"
 
     echo "Downloading ${ASSET}..."
-    curl -fsSL "$URL" -o "$TMP/$ASSET"
+    if ! curl -fsSL "$URL" -o "$TMP/$ASSET"; then
+        echo "Error: could not download ${URL}" >&2
+        exit 1
+    fi
 
     # checksums.txt ships with every release; a published hash must match.
     if curl -fsSL "https://github.com/${REPO}/releases/download/${VERSION}/checksums.txt" -o "$TMP/checksums.txt" 2>/dev/null; then
