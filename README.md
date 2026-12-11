@@ -46,10 +46,10 @@ install -m 755 em ~/.local/bin/em
 
 ## Availability
 
-A release only contains the assets that were built for it. **v1.0.10 ships
-`em-linux-x64.tar.gz` only**; macOS, Windows and arm64 assets are built by the
-source repository's CI matrix and will appear in later releases. The installers
-stop with an error when the asset for your platform is missing.
+v1.0.10 ships Linux x64 and arm64 (glibc >= 2.39 for x64, >= 2.38 for arm64), macOS arm64 and
+x64, and Windows x64. There is no Linux musl (Alpine) build: the Linux
+inference backend (`ort`) publishes no musl binaries. The installers stop
+with an error when the asset for your platform is missing.
 
 ## Notes
 
