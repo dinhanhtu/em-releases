@@ -1,15 +1,12 @@
 # em installer for Windows
 #
-# Option A — download from GitLab (private, token required):
-#   $env:GITLAB_TOKEN="<your-token>"; irm https://gitlab.vinova.sg/vinova/project-bedrock-aws/eath-mind/-/raw/main/install.ps1 | iex
-#
-# Option B — download from GitHub (public):
+# Option A — download from GitHub (public):
 #   irm https://raw.githubusercontent.com/dinhanhtu/em-releases/main/install.ps1 | iex
 #
-# Option C — local install (place em.exe next to this script, then run it):
+# Option B — local install (place em.exe next to this script, then run it):
 #   powershell -ExecutionPolicy Bypass -File install.ps1
 #
-# Option D — a machine running `em master` (e.g. via Cloudflare tunnel):
+# Option C — a machine running `em master` (e.g. via Cloudflare tunnel):
 #   $env:EM_BASE_URL="https://em.example.com"; $env:EM_INSTALL_TOKEN="<token>"
 #   irm "$env:EM_BASE_URL/install.ps1" -Headers @{Authorization="Bearer $env:EM_INSTALL_TOKEN"} | iex
 
@@ -20,8 +17,6 @@ $ProgressPreference = "SilentlyContinue"
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
 
 $Repo         = "dinhanhtu/em-releases"
-$GitLabHost   = "https://gitlab.vinova.sg"
-$GitLabProject = "vinova%2Fproject-bedrock-aws%2Feath-mind"
 $Asset        = "em-windows-x64.zip"
 $Binary       = "em.exe"
 $InstallDir   = if ($env:INSTALL_DIR) { $env:INSTALL_DIR } else { "$env:LOCALAPPDATA\Programs\em" }
@@ -34,12 +29,12 @@ try {
     $LocalBin   = if ($ScriptPath) { Join-Path (Split-Path -Parent $ScriptPath) $Binary } else { $null }
 
     if ($LocalBin -and (Test-Path $LocalBin)) {
-        # ── Option C: local binary next to script ──────────────────────────────
+        # ── Option B: local binary next to script ──────────────────────────────
         Write-Host "Found local $Binary — installing from script directory..."
         $BinSrc = $LocalBin
 
     } elseif ($env:EM_BASE_URL) {
-        # ── Option D: em master download ──────────────────────────────────────
+        # ── Option C: em master download ──────────────────────────────────────
         $Base = $env:EM_BASE_URL.TrimEnd('/')
         $headers = @{}
         if ($env:EM_INSTALL_TOKEN) { $headers["Authorization"] = "Bearer $($env:EM_INSTALL_TOKEN)" }
@@ -51,35 +46,8 @@ try {
         $BinSrc = Get-ChildItem -Path $Tmp -Filter $Binary -Recurse | Select-Object -First 1 -ExpandProperty FullName
         if (-not $BinSrc) { Write-Error "Could not find $Binary in archive."; exit 1 }
 
-    } elseif ($env:GITLAB_TOKEN) {
-        # ── Option A: GitLab private download ─────────────────────────────────
-        if (-not $env:VERSION) {
-            Write-Host "Fetching latest release from GitLab..."
-            $headers = @{ "PRIVATE-TOKEN" = $env:GITLAB_TOKEN }
-            $releases = Invoke-RestMethod `
-                -Uri "$GitLabHost/api/v4/projects/$GitLabProject/releases" `
-                -Headers $headers
-            $Version = $releases[0].tag_name -replace '^v', ''
-            if (-not $Version) {
-                Write-Error "Could not retrieve latest version from GitLab."
-                exit 1
-            }
-        } else {
-            $Version = $env:VERSION -replace '^v', ''
-        }
-
-        $Url = "$GitLabHost/api/v4/projects/$GitLabProject/packages/generic/ai-workspace/$Version/$Asset"
-        Write-Host "Downloading em v$Version from GitLab..."
-        Invoke-WebRequest -Uri $Url -Headers $headers -OutFile "$Tmp\$Asset"
-        $Downloaded = "$Tmp\$Asset"
-
-        Write-Host "Extracting..."
-        Expand-Archive -Path $Downloaded -DestinationPath $Tmp -Force
-        $BinSrc = Get-ChildItem -Path $Tmp -Filter $Binary -Recurse | Select-Object -First 1 -ExpandProperty FullName
-        if (-not $BinSrc) { Write-Error "Could not find $Binary in archive."; exit 1 }
-
     } else {
-        # ── Option B: GitHub public download ──────────────────────────────────
+        # ── Option A: GitHub public download ──────────────────────────────────
         if (-not $env:VERSION) {
             Write-Host "Fetching latest release from GitHub..."
             $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest"

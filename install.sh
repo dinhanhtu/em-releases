@@ -3,15 +3,12 @@
 # Downloads the correct pre-built Rust binary and places it on $PATH.
 # Sources, first match wins:
 #   EM_BASE_URL (+ EM_INSTALL_TOKEN)  an `em master` reached e.g. via Cloudflare tunnel
-#   GITLAB_TOKEN                      private GitLab package registry (eath-mind)
 #   (default)                         GitHub Releases
 # Usage: curl -fsSL https://raw.githubusercontent.com/dinhanhtu/em-releases/main/install.sh | bash
 
 set -euo pipefail
 
 REPO="dinhanhtu/em-releases"
-GITLAB_HOST="https://gitlab.vinova.sg"
-GITLAB_PROJECT="vinova%2Fproject-bedrock-aws%2Feath-mind"
 BINARY="em"
 IS_WINDOWS=false
 
@@ -85,23 +82,6 @@ if [ -n "${EM_BASE_URL:-}" ]; then
     # Token goes in a header, never the URL, so it stays out of access logs.
     curl -fsSL ${EM_INSTALL_TOKEN:+--header "Authorization: Bearer $EM_INSTALL_TOKEN"} \
         "$BASE/dl/${ASSET}" -o "$TMP/$ASSET"
-elif [ -n "${GITLAB_TOKEN:-}" ]; then
-    if [ -z "${VERSION:-}" ]; then
-        echo "Fetching latest release from GitLab..."
-        VERSION=$(curl -fsSL --header "PRIVATE-TOKEN: $GITLAB_TOKEN" \
-            "$GITLAB_HOST/api/v4/projects/$GITLAB_PROJECT/releases" |
-            grep -o '"tag_name":"[^"]*"' | head -n1 | cut -d'"' -f4 | sed 's/^v//' || true)
-        if [ -z "$VERSION" ]; then
-            echo "Error: Could not retrieve latest version from GitLab." >&2
-            exit 1
-        fi
-    fi
-
-    echo "Installing em v${VERSION} from GitLab (eath-mind)..."
-    URL="$GITLAB_HOST/api/v4/projects/$GITLAB_PROJECT/packages/generic/ai-workspace/${VERSION}/${ASSET}"
-
-    echo "Downloading ${ASSET}..."
-    curl -fsSL --header "PRIVATE-TOKEN: $GITLAB_TOKEN" "$URL" -o "$TMP/$ASSET"
 else
     if [ -z "${VERSION:-}" ]; then
         echo "Fetching latest release..."
