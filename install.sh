@@ -71,6 +71,36 @@ else
     INSTALL_DIR="$HOME/.local/bin"
 fi
 
+# ---- Checksum helpers ----------------------------------------------------------
+# Stock macOS has `shasum` but no `sha256sum`; Linux/Windows (Git Bash) the reverse.
+# Exercised end to end by scripts/test-install-checksum.sh.
+sha256_of() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{print $1}'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$1" | awk '{print $1}'
+    else
+        return 127
+    fi
+}
+
+# verify_checksum ARCHIVE CHECKSUMS_FILE ASSET
+# A published hash must match; no hash tool is an error, never a silent skip.
+verify_checksum() {
+    local want got
+    want="$(awk -v a="$3" '$2 == a || $2 == "*" a { print $1; exit }' "$2")"
+    [ -n "$want" ] || return 0
+    if ! got="$(sha256_of "$1")" || [ -z "$got" ]; then
+        echo "Error: cannot verify ${3}: neither sha256sum nor shasum is available" >&2
+        return 1
+    fi
+    if [ "$want" != "$got" ]; then
+        echo "Error: checksum mismatch for ${3}" >&2
+        return 1
+    fi
+    echo "Checksum OK"
+}
+
 # ---- Resolve latest version and Download URL ----------------------------------
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -100,15 +130,7 @@ else
 
     # checksums.txt ships with every release; a published hash must match.
     if curl -fsSL "https://github.com/${REPO}/releases/download/${VERSION}/checksums.txt" -o "$TMP/checksums.txt" 2>/dev/null; then
-        WANT="$(awk -v a="$ASSET" '$2 == a || $2 == "*" a { print $1; exit }' "$TMP/checksums.txt")"
-        if [ -n "$WANT" ]; then
-            GOT="$(sha256sum "$TMP/$ASSET" | awk '{print $1}')"
-            if [ "$WANT" != "$GOT" ]; then
-                echo "Error: checksum mismatch for ${ASSET}" >&2
-                exit 1
-            fi
-            echo "Checksum OK"
-        fi
+        verify_checksum "$TMP/$ASSET" "$TMP/checksums.txt" "$ASSET" || exit 1
     fi
 fi
 
