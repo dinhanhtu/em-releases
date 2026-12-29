@@ -155,7 +155,12 @@ fi
 if [ "$IS_WINDOWS" = true ]; then
     cp "$BIN_SRC" "$INSTALL_DIR/$BINARY"
 else
-    install -m 755 "$BIN_SRC" "$INSTALL_DIR/$BINARY"
+    # Temp file in the same directory + rename: the swap is atomic, and a running em keeps its
+    # old inode. Writing straight onto the target would leave a window with no binary at all.
+    STAGED="$INSTALL_DIR/.$BINARY.new.$$"
+    trap 'rm -rf "$TMP" "$STAGED"' EXIT
+    install -m 755 "$BIN_SRC" "$STAGED"
+    mv -f "$STAGED" "$INSTALL_DIR/$BINARY"
 fi
 echo "Installed: $INSTALL_DIR/$BINARY"
 
